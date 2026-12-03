@@ -1,6 +1,8 @@
 import type { DayIndex, Task } from '../types'
 import { DAY_NAMES } from '../data/schedule'
 import { formatLongDate, formatMinutes } from '../lib/date'
+import type { ReactNode } from 'react'
+import type { TimerStatus } from '../hooks/useTimers'
 import TaskCard from './TaskCard'
 import WeekStrip from './WeekStrip'
 
@@ -12,15 +14,20 @@ interface Props {
   schedule: Record<DayIndex, Task[]>
   doneIds: Set<string>
   onToggle: (id: string) => void
+  onTimer: (id: string) => void
+  timerStatusOf: (id: string) => TimerStatus
+  timerSlot: ReactNode
+  skippedIds: Set<string>
 }
 
 const R = 52
 const CIRC = 2 * Math.PI * R
 
-export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle }: Props) {
+export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, timerSlot }: Props) {
   const tasks = schedule[selectedIdx]
   const total = tasks.length
   const completed = tasks.filter((t) => doneIds.has(t.id)).length
+  const remaining = tasks.filter((t) => !doneIds.has(t.id) && !skippedIds.has(t.id)).length
   const percent = total === 0 ? 0 : Math.round((completed / total) * 100)
   const focusMin = tasks.reduce((sum, t) => sum + (t.durationMin ?? 0), 0)
   const isToday = selectedIdx === todayIdx
@@ -28,7 +35,7 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
   const stats: [string, string | number][] = [
     ['Total', total],
     ['Completed', completed],
-    ['Remaining', total - completed],
+    ['Remaining', remaining],
     ['Planned focus', formatMinutes(focusMin)],
   ]
 
@@ -40,6 +47,8 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
           {isToday ? formatLongDate(now) : `Viewing ${DAY_NAMES[selectedIdx]}'s plan. Today is ${DAY_NAMES[todayIdx]}.`}
         </p>
       </header>
+
+      {timerSlot}
 
       <section className="flex items-center gap-6 rounded-3xl bg-white p-5 shadow-sm dark:bg-slate-900" aria-label="Daily progress">
         <div className="relative h-32 w-32 shrink-0">
@@ -69,7 +78,7 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
       <section aria-label="Tasks">
         <h2 className="mb-2 font-extrabold">{isToday ? "Today's tasks" : `${DAY_NAMES[selectedIdx]}'s tasks`}</h2>
         <ul className="space-y-2">
-          {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} onToggle={onToggle} />)}
+          {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} />)}
         </ul>
       </section>
     </div>

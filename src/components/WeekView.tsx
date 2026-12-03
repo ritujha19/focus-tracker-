@@ -1,6 +1,7 @@
 import type { DayIndex, Task } from '../types'
 import { DAY_NAMES } from '../data/schedule'
 import { formatMinutes } from '../lib/date'
+import type { TimerStatus } from '../hooks/useTimers'
 import TaskCard from './TaskCard'
 
 interface Props {
@@ -8,9 +9,12 @@ interface Props {
   todayIdx: DayIndex
   doneIds: Set<string>
   onToggle: (id: string) => void
+  onTimer: (id: string) => void
+  timerStatusOf: (id: string) => TimerStatus
+  skippedIds: Set<string>
 }
 
-export default function WeekView({ schedule, todayIdx, doneIds, onToggle }: Props) {
+export default function WeekView({ schedule, todayIdx, doneIds, onToggle, onTimer, timerStatusOf, skippedIds }: Props) {
   return (
     <div className="space-y-8">
       <h1 className="text-3xl font-extrabold tracking-tight">Weekly timetable</h1>
@@ -26,7 +30,7 @@ export default function WeekView({ schedule, todayIdx, doneIds, onToggle }: Prop
               <span className="ml-auto text-sm font-medium text-slate-500 dark:text-slate-400">{formatMinutes(total)}</span>
             </h2>
             <ul className="space-y-2">
-              {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} onToggle={onToggle} />)}
+              {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} />)}
             </ul>
           </section>
         )
