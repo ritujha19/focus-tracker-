@@ -54,7 +54,7 @@ export default function TimerPanel(p: Props) {
         </button>
       </div>
 
-      <p role="timer" aria-live="off" className="my-4 text-center text-6xl font-extrabold tabular-nums tracking-tight sm:text-7xl">
+      <p role="timer" aria-live="off" className="my-4 text-center text-5xl font-extrabold tabular-nums tracking-tight sm:text-7xl">
         {formatClock(entry.remainingSec)}
       </p>
 

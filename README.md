@@ -1,3 +1,3 @@
-# Focus Tracker (Stage 5a: alerts)
+# Focus Tracker (final)
 npm install
 npm run dev

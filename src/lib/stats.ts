@@ -1,6 +1,14 @@
 import type { CategoryId } from '../types'
 import type { UserData } from '../hooks/useData'
+import type { Prefs } from '../hooks/usePrefs'
 import { dayIndexOf, parseISO } from './date'
+
+/** Same rules the dashboard uses, so statistics match what you were asked to do that day. */
+export function applyPrefs<T extends { oneTime?: boolean }>(list: T[], prefs: Prefs, date: string): T[] {
+  const shown = prefs.scheduledEnabled ? list : list.filter((t) => t.oneTime)
+  const cap = prefs.busy[date]
+  return cap ? shown.slice(0, cap) : shown
+}
 
 export interface DayItem {
   id: string; title: string; category: CategoryId; durationMin: number | null
@@ -11,9 +19,10 @@ export interface DayItem {
 }
 
 /** Everything that belongs to one date: today's timetable plus any task that has history. */
-export function dayItems(d: UserData, date: string): DayItem[] {
+export function dayItems(d: UserData, date: string, prefs?: Prefs): DayItem[] {
   const recs = d.records[date] ?? {}
-  const current = [...d.weekly[dayIndexOf(parseISO(date))], ...(d.oneTime[date] ?? [])]
+  const all = [...d.weekly[dayIndexOf(parseISO(date))].map((t) => ({ ...t, oneTime: false })), ...(d.oneTime[date] ?? []).map((t) => ({ ...t, oneTime: true }))]
+  const current = prefs ? applyPrefs(all, prefs, date) : all
   const seen = new Set(current.map((t) => t.id))
   const toItem = (id: string, src: { title: string; category: CategoryId; durationMin: number | null }): DayItem => {
     const r = recs[id]
@@ -25,9 +34,9 @@ export function dayItems(d: UserData, date: string): DayItem[] {
 }
 
 /** Days up to today, plus any future day where you already did something. */
-export function periodItems(d: UserData, dates: string[], todayISO: string): DayItem[] {
+export function periodItems(d: UserData, dates: string[], todayISO: string, prefs?: Prefs): DayItem[] {
   return dates.flatMap((date) => {
-    const items = dayItems(d, date)
+    const items = dayItems(d, date, prefs)
     return date <= todayISO || items.some((i) => i.status !== 'open' || i.focusSec > 0) ? items : []
   })
 }

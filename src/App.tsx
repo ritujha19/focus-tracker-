@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { DayIndex, View } from './types'
-import { dayIndexOf, formatClock, parseISO, toISO, weekDatesOf } from './lib/date'
+import type { DayIndex, Task, View } from './types'
+import { dayIndexOf, formatClock, formatMinutes, parseISO, toISO, weekDatesOf } from './lib/date'
+import { applyPrefs } from './lib/stats'
+import { showNotification } from './lib/alert'
+import { usePrefs } from './hooks/usePrefs'
 import { splitId, useData } from './hooks/useData'
 import { useTimers } from './hooks/useTimers'
 import Nav from './components/Nav'
@@ -10,6 +13,8 @@ import TimerPanel from './components/TimerPanel'
 import HackathonWorkspace from './components/HackathonWorkspace'
 import Progress from './components/Progress'
 import AlertSettings from './components/AlertSettings'
+import RoutineSection from './components/RoutineSection'
+import PrefsCard from './components/PrefsCard'
 
 /** Re-reads the clock every 30s so the app switches to the new day at midnight. */
 function useNow(): Date {
@@ -37,6 +42,26 @@ export default function App() {
 
   // New day starts -> jump to that day's tasks automatically.
   useEffect(() => setSelectedIdx(todayIdx), [todayIdx])
+
+  // What you actually see: weekly template (if enabled) minus anything hidden by busy-day mode.
+  const { prefs, update: updatePrefs, setBusy } = usePrefs()
+  const visibleSchedule = useMemo(() => {
+    const out = {} as Record<DayIndex, Task[]>
+    for (let i = 0; i < 7; i++) out[i as DayIndex] = applyPrefs(data.schedule[i as DayIndex], prefs, weekDates[i])
+    return out
+  }, [data.schedule, prefs, weekDates])
+
+  // Daily reminder: once per day, within 2 hours after the chosen time, while the app is open.
+  useEffect(() => {
+    if (!prefs.reminderEnabled) return
+    const [rh, rm] = prefs.reminderTime.split(':').map(Number)
+    const diff = now.getHours() * 60 + now.getMinutes() - (rh * 60 + rm)
+    if (diff < 0 || diff > 120 || localStorage.getItem('ft.reminder.last') === todayISO) return
+    localStorage.setItem('ft.reminder.last', todayISO)
+    const left = visibleSchedule[todayIdx].filter((t) => !data.doneIds.has(t.id) && !data.skippedIds.has(t.id))
+    const total = left.reduce((s, t) => s + (t.durationMin ?? 0), 0)
+    void showNotification('Focus Tracker', left.length ? `${left.length} task${left.length === 1 ? '' : 's'} planned today (${formatMinutes(total)}).` : 'Nothing left to do today.')
+  }, [now, prefs.reminderEnabled, prefs.reminderTime])
 
   const getTask = useCallback((id: string) => Object.values(data.schedule).flat().find((t) => t.id === id), [data.schedule])
   const timers = useTimers(getTask, soundOn, data.logFocus)
@@ -92,6 +117,8 @@ export default function App() {
 
   const footer = (
     <>
+    <RoutineSection now={now} />
+    <PrefsCard prefs={prefs} onChange={updatePrefs} />
     <AlertSettings soundOn={soundOn} onToggleSound={() => setSoundOn((v) => !v)} />
     <section aria-label="Data" className="space-y-3 rounded-3xl bg-white p-4 shadow-sm dark:bg-slate-900">
       <h2 className="font-extrabold">Data</h2>
@@ -112,15 +139,17 @@ export default function App() {
       <main className="mx-auto max-w-2xl px-4 pb-28 pt-6 md:ml-56 md:max-w-3xl md:px-8 md:pb-10 md:pt-10 lg:mx-auto lg:pl-56">
         {view === 'dashboard' ? (
           <Dashboard now={now} todayIdx={todayIdx} selectedIdx={selectedIdx} onSelectDay={setSelectedIdx}
-            schedule={data.schedule} doneIds={doneIds} skippedIds={skippedIds} onToggle={toggle}
+            schedule={visibleSchedule} doneIds={doneIds} skippedIds={skippedIds} onToggle={toggle}
             onTimer={openTimer} timerStatusOf={timers.statusOf} timerSlot={timerSlot}
-            edit={data.edit} onAdd={(input, repeat) => data.add(weekDates[selectedIdx], input, repeat)} />
+            edit={data.edit} onAdd={(input, repeat) => data.add(weekDates[selectedIdx], input, repeat)}
+            busyCap={prefs.busy[weekDates[selectedIdx]]} hiddenCount={data.schedule[selectedIdx].length - visibleSchedule[selectedIdx].length}
+            onBusy={(cap) => setBusy(weekDates[selectedIdx], cap)} />
         ) : view === 'progress' ? (
-          <Progress data={data.userData} now={now} />
+          <Progress data={data.userData} now={now} prefs={prefs} />
         ) : view === 'hackathon' ? (
           <HackathonWorkspace now={now} />
         ) : (
-          <WeekView schedule={data.schedule} todayIdx={todayIdx} doneIds={doneIds} skippedIds={skippedIds}
+          <WeekView schedule={visibleSchedule} todayIdx={todayIdx} doneIds={doneIds} skippedIds={skippedIds}
             onToggle={toggle} onTimer={openTimer} timerStatusOf={timers.statusOf} footer={footer} />
         )}
       </main>

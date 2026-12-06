@@ -66,7 +66,7 @@ export default function TaskCard({ task, done, skipped, timerStatus, onToggle, o
   const label = skipped ? `Undo skip: ${task.title}` : `${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`
   return (
     <li className="rounded-2xl bg-white p-3 shadow-sm transition-colors dark:bg-slate-900">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
         <button
           onClick={() => onToggle(task.id)}
           aria-pressed={done}
@@ -80,7 +80,7 @@ export default function TaskCard({ task, done, skipped, timerStatus, onToggle, o
             {skipped && !done && <path d="M5 12h14M13 6l6 6-6 6" strokeWidth="2" />}
           </svg>
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[9rem] flex-1">
           <p className={`truncate font-semibold ${done || skipped ? 'text-slate-400' : ''} ${done ? 'line-through' : ''}`}>{task.title}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold ${cat.chip}`}>

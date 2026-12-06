@@ -1,7 +1,7 @@
-import type { DayIndex, Task } from '../types'
-import { DAY_NAMES } from '../data/schedule'
+import type { CategoryId, DayIndex, Task } from '../types'
+import { CATEGORIES, DAY_NAMES } from '../data/schedule'
 import { formatLongDate, formatMinutes } from '../lib/date'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { TimerStatus } from '../hooks/useTimers'
 import type { EditActions, TaskInput } from '../hooks/useData'
 import AddTaskForm from './AddTaskForm'
@@ -22,12 +22,17 @@ interface Props {
   skippedIds: Set<string>
   edit: EditActions
   onAdd: (input: TaskInput, repeat: boolean) => void
+  busyCap?: number
+  hiddenCount: number
+  onBusy: (cap: number | null) => void
 }
 
 const R = 52
 const CIRC = 2 * Math.PI * R
 
-export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, timerSlot, edit, onAdd }: Props) {
+export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, timerSlot, edit, onAdd, busyCap, hiddenCount, onBusy }: Props) {
+  const [cat, setCat] = useState<CategoryId | 'all'>('all')
+  const [q, setQ] = useState('')
   const tasks = schedule[selectedIdx]
   const total = tasks.length
   const completed = tasks.filter((t) => doneIds.has(t.id)).length
@@ -35,6 +40,9 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
   const percent = total === 0 ? 0 : Math.round((completed / total) * 100)
   const focusMin = tasks.reduce((sum, t) => sum + (t.durationMin ?? 0), 0)
   const isToday = selectedIdx === todayIdx
+  const needle = q.trim().toLowerCase()
+  const shown = tasks.filter((t) => (cat === 'all' || t.category === cat) && (!needle || t.title.toLowerCase().includes(needle)))
+  const field = 'min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-900'
 
   const stats: [string, string | number][] = [
     ['Total', total],
@@ -79,10 +87,34 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
         <WeekStrip schedule={schedule} doneIds={doneIds} todayIdx={todayIdx} selectedIdx={selectedIdx} onSelect={onSelectDay} />
       </section>
 
+      <section aria-label="Busy-day mode" className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 shadow-sm dark:bg-slate-900">
+        <button aria-pressed={!!busyCap} onClick={() => onBusy(busyCap ? null : 2)}
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold ${busyCap ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-100'}`}>
+          Busy day: {busyCap ? 'on' : 'off'}
+        </button>
+        {busyCap ? (
+          <label className="flex items-center gap-2 text-sm">
+            Show first
+            <select value={busyCap} onChange={(e) => onBusy(Number(e.target.value))} aria-label="Number of tasks to show" className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-900">
+              {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            tasks <span className="text-slate-500 dark:text-slate-400">({hiddenCount} hidden, not deleted)</span>
+          </label>
+        ) : <span className="text-sm text-slate-500 dark:text-slate-400">Shrink {DAY_NAMES[selectedIdx]}’s workload without touching your timetable.</span>}
+      </section>
+
       <section aria-label="Tasks">
         <h2 className="mb-2 font-extrabold">{isToday ? "Today's tasks" : `${DAY_NAMES[selectedIdx]}'s tasks`}</h2>
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className={field} />
+          <select value={cat} onChange={(e) => setCat(e.target.value as CategoryId | 'all')} aria-label="Filter by category" className={field}>
+            <option value="all">All categories</option>
+            {Object.entries(CATEGORIES).map(([id, c]) => <option key={id} value={id}>{c.label}</option>)}
+          </select>
+        </div>
         <ul className="space-y-2">
-          {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} edit={edit} />)}
+          {shown.length === 0 && <li className="text-sm text-slate-500 dark:text-slate-400">{tasks.length === 0 ? 'Nothing planned. Add a task below.' : 'No tasks match your filter.'}</li>}
+          {shown.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} edit={edit} />)}
         </ul>
       </section>
 

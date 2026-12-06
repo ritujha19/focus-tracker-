@@ -53,16 +53,18 @@ export function stopAlarm() {
   loop = undefined; cutoff = undefined
 }
 
-export async function notifyDone(taskTitle: string) {
+export async function showNotification(title: string, body: string, tag = 'focus') {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
-  const opts: any = { body: `${taskTitle}: did you finish?`, tag: 'timer-done', renotify: true, requireInteraction: true, vibrate: [300, 150, 300] }
+  const opts: any = { body, tag, renotify: true, requireInteraction: tag === 'timer-done', vibrate: [300, 150, 300] }
   try {
     // Phones only allow notifications through a service worker; desktops allow both.
     const reg = await navigator.serviceWorker?.getRegistration()
-    if (reg) return void (await reg.showNotification("Time's up", opts))
+    if (reg) return void (await reg.showNotification(title, opts))
   } catch { /* fall through */ }
-  try { new Notification("Time's up", opts) } catch { /* ignore */ }
+  try { new Notification(title, opts) } catch { /* ignore */ }
 }
+
+export const notifyDone = (taskTitle: string) => showNotification("Time's up", `${taskTitle}: did you finish?`, 'timer-done')
 
 export function testAlert() {
   unlockAudio(); beep()

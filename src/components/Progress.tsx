@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CategoryId } from '../types'
 import type { UserData } from '../hooks/useData'
+import type { Prefs } from '../hooks/usePrefs'
 import { CATEGORIES, DAY_NAMES } from '../data/schedule'
 import { addDaysISO, dayIndexOf, formatLongDate, formatMinutes, parseISO, toISO, weekDatesOf } from '../lib/date'
 import { dayItems, focusByCategory, periodItems, toCSV, totals } from '../lib/stats'
@@ -44,16 +45,16 @@ function CategoryBars({ focus }: { focus: Partial<Record<CategoryId, number>> })
   )
 }
 
-export default function Progress({ data, now }: { data: UserData; now: Date }) {
+export default function Progress({ data, now, prefs }: { data: UserData; now: Date; prefs: Prefs }) {
   const todayISO = toISO(now)
   const [tab, setTab] = useState<Tab>('week')
   const [anchor, setAnchor] = useState(todayISO) // any date inside the period being viewed
   const [picked, setPicked] = useState(todayISO) // day selected in the calendar
 
   const dates = tab === 'week' ? weekDatesOf(parseISO(anchor)) : monthDatesOf(anchor)
-  const items = periodItems(data, dates, todayISO)
+  const items = periodItems(data, dates, todayISO, prefs)
   const t = totals(items)
-  const perDay = dates.map((date) => ({ date, ...totals(dayItems(data, date)) }))
+  const perDay = dates.map((date) => ({ date, ...totals(dayItems(data, date, prefs)) }))
   const activeDays = perDay.filter((d) => d.done > 0 || d.focusSec > 0).length
   const maxSec = Math.max(60, ...perDay.map((d) => d.focusSec))
 
@@ -66,7 +67,7 @@ export default function Progress({ data, now }: { data: UserData; now: Date }) {
 
   const exportWeek = () => {
     const rows = [['Date', 'Weekday', 'Task', 'Category', 'Planned minutes', 'Status', 'Focus minutes', 'Timer sessions finished', 'Note']]
-    for (const date of dates) for (const i of dayItems(data, date)) {
+    for (const date of dates) for (const i of dayItems(data, date, prefs)) {
       rows.push([date, DAY_NAMES[dayIndexOf(parseISO(date))], i.title, CATEGORIES[i.category].label, String(i.durationMin ?? ''),
         i.status === 'done' ? 'Completed' : i.status === 'skipped' ? 'Skipped' : 'Not completed', String(Math.round(i.focusSec / 60)), String(i.sessions), i.note ?? ''])
     }
@@ -158,7 +159,7 @@ export default function Progress({ data, now }: { data: UserData; now: Date }) {
           <section className={card} aria-label="Day details">
             <h2 className="mb-3 font-extrabold">{formatLongDate(parseISO(picked))}</h2>
             <ul className="space-y-3">
-              {dayItems(data, picked).map((i) => (
+              {dayItems(data, picked, prefs).map((i) => (
                 <li key={i.id} className="text-sm">
                   <p className="flex items-center gap-2 font-semibold"><span className={`h-2 w-2 rounded-full ${CATEGORIES[i.category].dot}`} />{i.title}</p>
                   <p className="text-slate-500 dark:text-slate-400">
@@ -169,7 +170,7 @@ export default function Progress({ data, now }: { data: UserData; now: Date }) {
                   {i.note && <p className="italic text-slate-500 dark:text-slate-400">{i.note}</p>}
                 </li>
               ))}
-              {dayItems(data, picked).length === 0 && <li className="text-sm text-slate-500">No tasks on this day.</li>}
+              {dayItems(data, picked, prefs).length === 0 && <li className="text-sm text-slate-500">No tasks on this day.</li>}
             </ul>
           </section>
         </>
