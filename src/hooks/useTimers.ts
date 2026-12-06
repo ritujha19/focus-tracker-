@@ -8,6 +8,7 @@ export interface TimerEntry {
   endAt: number | null      // epoch ms when it hits zero (null = not running)
   finished: boolean
   alerted: boolean          // sound/notification already fired
+  bankedSec: number         // elapsed seconds already written to history
 }
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
 
@@ -27,26 +28,28 @@ function load(): Stored {
 
 const fresh = (t: Task): TimerEntry => {
   const sec = (t.durationMin ?? 0) * 60
-  return { totalSec: sec, remainingSec: sec, endAt: null, finished: false, alerted: false }
+  return { totalSec: sec, remainingSec: sec, endAt: null, finished: false, alerted: false, bankedSec: 0 }
 }
 const secondsLeft = (endAt: number, now: number) => Math.max(0, Math.ceil((endAt - now) / 1000))
 
 /** Returns a copy of timers where everything except `keepId` is paused (remaining time kept). */
-function pauseOthers(timers: Record<string, TimerEntry>, keepId: string, now: number) {
+function pauseOthers(timers: Record<string, TimerEntry>, keepId: string, now: number, banks: Record<string, number>) {
   const out = { ...timers }
   for (const k of Object.keys(out)) {
     const e = out[k]
-    if (k !== keepId && e.endAt !== null) out[k] = { ...e, remainingSec: secondsLeft(e.endAt, now), endAt: null }
+    if (k !== keepId && e.endAt !== null) out[k] = { ...e, remainingSec: secondsLeft(e.endAt, now), endAt: null, bankedSec: banks[k] ?? e.bankedSec ?? 0 }
   }
   return out
 }
 
-export function useTimers(getTask: (id: string) => Task | undefined, soundOn: boolean) {
+export function useTimers(getTask: (id: string) => Task | undefined, soundOn: boolean, onLog: (id: string, sec: number, sessionDone: boolean) => void) {
   const [state, setState] = useState<Stored>(load)
 
   // Refs let the effects below read the latest values without re-subscribing.
   const getTaskRef = useRef(getTask); getTaskRef.current = getTask
   const soundRef = useRef(soundOn); soundRef.current = soundOn
+  const logRef = useRef(onLog); logRef.current = onLog
+  const lastLog = useRef<{ key: string; t: number } | null>(null)
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full/blocked */ }
@@ -76,8 +79,13 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
   useEffect(() => {
     const id = Object.keys(state.timers).find((k) => state.timers[k].finished && !state.timers[k].alerted)
     if (!id) return
+    const e = state.timers[id]
+    const key = `${id}:${e.totalSec}`
+    if (lastLog.current?.key === key && Date.now() - lastLog.current.t < 2000) return // dev StrictMode runs effects twice
+    lastLog.current = { key, t: Date.now() }
+    logRef.current(id, Math.max(0, e.totalSec - (e.bankedSec ?? 0)), true) // the run reached zero: +1 finished session
     notifyDone(getTaskRef.current(id)?.title ?? 'Task', soundRef.current)
-    setState((s) => ({ ...s, timers: { ...s.timers, [id]: { ...s.timers[id], alerted: true } } }))
+    setState((s) => ({ ...s, timers: { ...s.timers, [id]: { ...s.timers[id], alerted: true, bankedSec: e.totalSec } } }))
   }, [state.timers])
 
   const entryOf = useCallback((t: Task) => state.timers[t.id] ?? fresh(t), [state.timers])
@@ -94,9 +102,10 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
 
   const start = (t: Task) => {
     unlockAudio(); requestNotifyPermission() // must happen inside the click
+    const banks = bankRunning(t.id)
     setState((s) => {
       const now = Date.now()
-      const timers = pauseOthers(s.timers, t.id, now) // only one timer may run
+      const timers = pauseOthers(s.timers, t.id, now, banks) // only one timer may run
       const cur = timers[t.id] ?? fresh(t)
       if (cur.finished || cur.remainingSec <= 0) return { timers, selectedId: t.id }
       timers[t.id] = { ...cur, endAt: now + cur.remainingSec * 1000 }
@@ -104,18 +113,37 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
     })
   }
 
-  const pause = (id: string) =>
-    setState((s) => {
-      const e = s.timers[id]
-      if (!e || e.endAt === null) return s
-      return { ...s, timers: { ...s.timers, [id]: { ...e, remainingSec: secondsLeft(e.endAt, Date.now()), endAt: null } } }
-    })
+  // --- history: write elapsed focus seconds to the day's record (side effects stay OUTSIDE setState) ---
+  const remainingOf = (e: TimerEntry) => (e.endAt !== null ? secondsLeft(e.endAt, Date.now()) : e.remainingSec)
+  const commit = (id: string, e: TimerEntry, remaining: number) => {
+    const elapsed = Math.max(e.totalSec - remaining, e.bankedSec ?? 0)
+    const delta = elapsed - (e.bankedSec ?? 0)
+    if (delta > 0) logRef.current(id, delta, false)
+    return elapsed
+  }
+  const bankRunning = (keepId: string) => {
+    const banks: Record<string, number> = {}
+    for (const [k, e] of Object.entries(state.timers)) if (k !== keepId && e.endAt !== null) banks[k] = commit(k, e, remainingOf(e))
+    return banks
+  }
 
-  const reset = (t: Task) =>
+  const pause = (id: string) => {
+    const e = state.timers[id]
+    if (!e || e.endAt === null) return
+    const rem = remainingOf(e)
+    const banked = commit(id, e, rem)
+    setState((s) => ({ ...s, timers: { ...s.timers, [id]: { ...e, remainingSec: rem, endAt: null, bankedSec: banked } } }))
+  }
+
+  const reset = (t: Task) => {
+    const e = state.timers[t.id]
+    if (e) commit(t.id, e, remainingOf(e)) // keep the time already focused
     setState((s) => ({ ...s, timers: { ...s.timers, [t.id]: fresh(t) } }))
+  }
 
   const extend = (t: Task, minutes: number) => {
     unlockAudio()
+    const banks = bankRunning(t.id)
     setState((s) => {
       const now = Date.now()
       const e = s.timers[t.id] ?? fresh(t)
@@ -124,8 +152,8 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
         return { ...s, timers: { ...s.timers, [t.id]: { ...e, totalSec: e.totalSec + add, remainingSec: e.remainingSec + add, endAt: e.endAt + add * 1000 } } }
       }
       if (e.finished) { // extending after "time's up" restarts the clock
-        const timers = pauseOthers(s.timers, t.id, now)
-        timers[t.id] = { totalSec: e.totalSec + add, remainingSec: add, endAt: now + add * 1000, finished: false, alerted: false }
+        const timers = pauseOthers(s.timers, t.id, now, banks)
+        timers[t.id] = { totalSec: e.totalSec + add, remainingSec: add, endAt: now + add * 1000, finished: false, alerted: false, bankedSec: e.bankedSec ?? 0 }
         return { ...s, timers }
       }
       return { ...s, timers: { ...s.timers, [t.id]: { ...e, totalSec: e.totalSec + add, remainingSec: e.remainingSec + add } } }
@@ -133,12 +161,15 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
   }
 
   /** Forget a task's timer (used after Complete / Skip). */
-  const dismiss = (id: string) =>
+  const dismiss = (id: string) => {
+    const e = state.timers[id]
+    if (e) commit(id, e, remainingOf(e))
     setState((s) => {
       const timers = { ...s.timers }
       delete timers[id]
       return { timers, selectedId: s.selectedId === id ? null : s.selectedId }
     })
+  }
 
   return { selectedId: state.selectedId, runningId, entryOf, statusOf, select, start, pause, reset, extend, dismiss }
 }

@@ -3,6 +3,8 @@ import { DAY_NAMES } from '../data/schedule'
 import { formatLongDate, formatMinutes } from '../lib/date'
 import type { ReactNode } from 'react'
 import type { TimerStatus } from '../hooks/useTimers'
+import type { EditActions, TaskInput } from '../hooks/useData'
+import AddTaskForm from './AddTaskForm'
 import TaskCard from './TaskCard'
 import WeekStrip from './WeekStrip'
 
@@ -18,12 +20,14 @@ interface Props {
   timerStatusOf: (id: string) => TimerStatus
   timerSlot: ReactNode
   skippedIds: Set<string>
+  edit: EditActions
+  onAdd: (input: TaskInput, repeat: boolean) => void
 }
 
 const R = 52
 const CIRC = 2 * Math.PI * R
 
-export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, timerSlot }: Props) {
+export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, schedule, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, timerSlot, edit, onAdd }: Props) {
   const tasks = schedule[selectedIdx]
   const total = tasks.length
   const completed = tasks.filter((t) => doneIds.has(t.id)).length
@@ -78,9 +82,11 @@ export default function Dashboard({ now, todayIdx, selectedIdx, onSelectDay, sch
       <section aria-label="Tasks">
         <h2 className="mb-2 font-extrabold">{isToday ? "Today's tasks" : `${DAY_NAMES[selectedIdx]}'s tasks`}</h2>
         <ul className="space-y-2">
-          {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} />)}
+          {tasks.map((t) => <TaskCard key={t.id} task={t} done={doneIds.has(t.id)} skipped={skippedIds.has(t.id)} timerStatus={timerStatusOf(t.id)} onToggle={onToggle} onTimer={onTimer} edit={edit} />)}
         </ul>
       </section>
+
+      <AddTaskForm dayName={DAY_NAMES[selectedIdx]} onAdd={onAdd} />
     </div>
   )
 }

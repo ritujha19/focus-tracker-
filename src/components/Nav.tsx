@@ -3,6 +3,8 @@ import type { View } from '../types'
 const ITEMS: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Today', icon: 'M3 11l9-8 9 8M5 10v10h14V10' },
   { id: 'week', label: 'Week', icon: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4' },
+  { id: 'progress', label: 'Progress', icon: 'M5 20V11M12 20V4M19 20v-6' },
+  { id: 'hackathon', label: 'Hackathon', icon: 'M5 21V4M5 4h12l-2 4 2 4H5' },
 ]
 const SUN = 'M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z'
 const MOON = 'M21 13A9 9 0 1111 3a7 7 0 0010 10z'

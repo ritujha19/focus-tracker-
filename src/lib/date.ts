@@ -22,3 +22,21 @@ export function formatClock(totalSec: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
 }
+
+/** Local YYYY-MM-DD (toISOString() would shift the date by timezone). */
+export const toISO = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const parseISO = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+export const addDaysISO = (s: string, n: number) => {
+  const d = parseISO(s)
+  d.setDate(d.getDate() + n) // setDate handles month ends and daylight saving
+  return toISO(d)
+}
+/** The 7 dates (Mon..Sun) of the week containing `now`. */
+export const weekDatesOf = (now: Date) => {
+  const mon = toISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayIndexOf(now)))
+  return Array.from({ length: 7 }, (_, i) => addDaysISO(mon, i))
+}

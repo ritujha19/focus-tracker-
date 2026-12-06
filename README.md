@@ -1,3 +1,3 @@
-# Focus Tracker (Stage 1)
+# Focus Tracker (Stage 4)
 npm install
 npm run dev

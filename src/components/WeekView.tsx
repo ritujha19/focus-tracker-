@@ -1,6 +1,7 @@
 import type { DayIndex, Task } from '../types'
 import { DAY_NAMES } from '../data/schedule'
 import { formatMinutes } from '../lib/date'
+import type { ReactNode } from 'react'
 import type { TimerStatus } from '../hooks/useTimers'
 import TaskCard from './TaskCard'
 
@@ -12,9 +13,10 @@ interface Props {
   onTimer: (id: string) => void
   timerStatusOf: (id: string) => TimerStatus
   skippedIds: Set<string>
+  footer: ReactNode
 }
 
-export default function WeekView({ schedule, todayIdx, doneIds, onToggle, onTimer, timerStatusOf, skippedIds }: Props) {
+export default function WeekView({ schedule, todayIdx, doneIds, onToggle, onTimer, timerStatusOf, skippedIds, footer }: Props) {
   return (
     <div className="space-y-8">
       <h1 className="text-3xl font-extrabold tracking-tight">Weekly timetable</h1>
@@ -35,6 +37,7 @@ export default function WeekView({ schedule, todayIdx, doneIds, onToggle, onTime
           </section>
         )
       })}
+      {footer}
     </div>
   )
 }
