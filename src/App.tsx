@@ -9,6 +9,7 @@ import WeekView from './components/WeekView'
 import TimerPanel from './components/TimerPanel'
 import HackathonWorkspace from './components/HackathonWorkspace'
 import Progress from './components/Progress'
+import AlertSettings from './components/AlertSettings'
 
 /** Re-reads the clock every 30s so the app switches to the new day at midnight. */
 function useNow(): Date {
@@ -84,10 +85,14 @@ export default function App() {
       onExtend={(m) => activeTask && timers.extend(activeTask, m)}
       onComplete={() => activeTask && complete(activeTask.id)}
       onSkip={() => activeTask && skip(activeTask.id)}
+      ringing={timers.ringing}
+      onSilence={timers.silence}
     />
   )
 
   const footer = (
+    <>
+    <AlertSettings soundOn={soundOn} onToggleSound={() => setSoundOn((v) => !v)} />
     <section aria-label="Data" className="space-y-3 rounded-3xl bg-white p-4 shadow-sm dark:bg-slate-900">
       <h2 className="font-extrabold">Data</h2>
       <p className="text-sm text-slate-500 dark:text-slate-400">Your edits are saved on this device. The original timetable is never overwritten, so you can restore it any time.</p>
@@ -98,6 +103,7 @@ export default function App() {
         <button className={`${dangerBtn} !text-red-600 dark:!text-red-400`} onClick={resetAll}>Reset all data</button>
       </div>
     </section>
+    </>
   )
 
   return (

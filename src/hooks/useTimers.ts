@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Task } from '../types'
-import { notifyDone, requestNotifyPermission, unlockAudio } from '../lib/alert'
+import { notifyDone, requestNotifyPermission, startAlarm, stopAlarm, unlockAudio } from '../lib/alert'
 
 export interface TimerEntry {
   totalSec: number          // original duration + any extensions
@@ -42,6 +42,19 @@ function pauseOthers(timers: Record<string, TimerEntry>, keepId: string, now: nu
   return out
 }
 
+/** Ticks from a Web Worker: unlike page timers, browsers don't throttle it when the tab is in the background. */
+function startTicker(cb: () => void, ms: number) {
+  try {
+    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' }))
+    const w = new Worker(url)
+    w.onmessage = cb
+    return () => { w.terminate(); URL.revokeObjectURL(url) }
+  } catch {
+    const id = setInterval(cb, ms)
+    return () => clearInterval(id)
+  }
+}
+
 export function useTimers(getTask: (id: string) => Task | undefined, soundOn: boolean, onLog: (id: string, sec: number, sessionDone: boolean) => void) {
   const [state, setState] = useState<Stored>(load)
 
@@ -50,6 +63,7 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
   const soundRef = useRef(soundOn); soundRef.current = soundOn
   const logRef = useRef(onLog); logRef.current = onLog
   const lastLog = useRef<{ key: string; t: number } | null>(null)
+  const [ringing, setRinging] = useState(false)
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full/blocked */ }
@@ -71,8 +85,7 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
         return { ...s, timers: { ...s.timers, [runningId]: { ...e, remainingSec: left } } }
       })
     tick()
-    const id = setInterval(tick, 250)
-    return () => clearInterval(id)
+    return startTicker(tick, 250)
   }, [runningId])
 
   // Side effect (sound/notification) lives in its own effect, not inside setState.
@@ -84,9 +97,17 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
     if (lastLog.current?.key === key && Date.now() - lastLog.current.t < 2000) return // dev StrictMode runs effects twice
     lastLog.current = { key, t: Date.now() }
     logRef.current(id, Math.max(0, e.totalSec - (e.bankedSec ?? 0)), true) // the run reached zero: +1 finished session
-    notifyDone(getTaskRef.current(id)?.title ?? 'Task', soundRef.current)
+    const title = getTaskRef.current(id)?.title ?? 'Task'
+    if (soundRef.current) { setRinging(true); startAlarm(() => setRinging(false)) } // repeating alarm
+    void notifyDone(title)
     setState((s) => ({ ...s, timers: { ...s.timers, [id]: { ...s.timers[id], alerted: true, bankedSec: e.totalSec } } }))
   }, [state.timers])
+
+  // The alarm stops once no timer is in the "time's up" state (extended, reset, completed or skipped).
+  useEffect(() => {
+    if (!Object.values(state.timers).some((e) => e.finished)) { stopAlarm(); setRinging(false) }
+  }, [state.timers])
+  const silence = () => { stopAlarm(); setRinging(false) }
 
   const entryOf = useCallback((t: Task) => state.timers[t.id] ?? fresh(t), [state.timers])
 
@@ -171,5 +192,5 @@ export function useTimers(getTask: (id: string) => Task | undefined, soundOn: bo
     })
   }
 
-  return { selectedId: state.selectedId, runningId, entryOf, statusOf, select, start, pause, reset, extend, dismiss }
+  return { ringing, silence, selectedId: state.selectedId, runningId, entryOf, statusOf, select, start, pause, reset, extend, dismiss }
 }

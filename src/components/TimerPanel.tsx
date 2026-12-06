@@ -14,6 +14,8 @@ interface Props {
   onExtend: (min: number) => void
   onComplete: () => void
   onSkip: () => void
+  ringing: boolean
+  onSilence: () => void
 }
 
 const base = 'min-h-[44px] rounded-xl px-4 text-sm font-semibold transition-colors'
@@ -64,6 +66,7 @@ export default function TimerPanel(p: Props) {
         <div className="mt-4 rounded-2xl bg-teal-500/20 p-4" role="alert">
           <p className="font-extrabold">Time's up. Did you finish?</p>
           <div className="mt-3 flex flex-wrap gap-2">
+            {p.ringing && <button onClick={p.onSilence} className={`${base} bg-white text-slate-900 hover:bg-slate-100`}>Stop alarm</button>}
             <button onClick={p.onComplete} className={primary}>Mark completed</button>
             <button onClick={() => p.onExtend(5)} className={secondary}>+5 min</button>
             <button onClick={() => p.onExtend(10)} className={secondary}>+10 min</button>

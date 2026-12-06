@@ -1,22 +1,28 @@
-// Sound + browser notification when a timer ends.
+// Sound, vibration and notification for "time's up".
 let ctx: AudioContext | null = null
+let loop: number | undefined
+let cutoff: number | undefined
 
-/** Browsers only allow audio after a user gesture, so call this from a click handler. */
+/** Browsers only allow audio after a user gesture. Called from clicks and the first tap on the page. */
 export function unlockAudio() {
   try {
     const Ctor = window.AudioContext || (window as any).webkitAudioContext
     if (!ctx) ctx = new Ctor()
-    void ctx.resume()
+    if (ctx.state === 'suspended') void ctx.resume()
   } catch { /* audio unsupported: silently skip */ }
 }
 
-export function requestNotifyPermission() {
+export async function requestNotifyPermission() {
   if ('Notification' in window && Notification.permission === 'default') {
-    void Notification.requestPermission()
+    try { await Notification.requestPermission() } catch { /* ignore */ }
   }
 }
 
+export const notificationState = (): NotificationPermission | 'unsupported' =>
+  'Notification' in window ? Notification.permission : 'unsupported'
+
 function beep() {
+  if (!ctx) unlockAudio()
   const c = ctx
   if (!c) return
   const t0 = c.currentTime
@@ -25,17 +31,40 @@ function beep() {
     const gain = c.createGain()
     osc.frequency.value = 880
     gain.gain.setValueAtTime(0.0001, t0 + offset)
-    gain.gain.exponentialRampToValueAtTime(0.3, t0 + offset + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.4, t0 + offset + 0.02)
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.2)
     osc.connect(gain).connect(c.destination)
     osc.start(t0 + offset)
     osc.stop(t0 + offset + 0.22)
   })
+  try { navigator.vibrate?.([300, 150, 300, 150, 300]) } catch { /* not supported */ }
 }
 
-export function notifyDone(taskTitle: string, sound: boolean) {
-  if (sound) beep()
-  if ('Notification' in window && Notification.permission === 'granted') {
-    try { new Notification("Time's up", { body: `${taskTitle}: did you finish?` }) } catch { /* ignore */ }
-  }
+/** Rings every 1.8 s until stopAlarm() or 30 s, so you can't miss it. */
+export function startAlarm(onEnd: () => void) {
+  stopAlarm()
+  beep()
+  loop = window.setInterval(beep, 1800)
+  cutoff = window.setTimeout(() => { stopAlarm(); onEnd() }, 30_000)
+}
+
+export function stopAlarm() {
+  clearInterval(loop); clearTimeout(cutoff)
+  loop = undefined; cutoff = undefined
+}
+
+export async function notifyDone(taskTitle: string) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  const opts: any = { body: `${taskTitle}: did you finish?`, tag: 'timer-done', renotify: true, requireInteraction: true, vibrate: [300, 150, 300] }
+  try {
+    // Phones only allow notifications through a service worker; desktops allow both.
+    const reg = await navigator.serviceWorker?.getRegistration()
+    if (reg) return void (await reg.showNotification("Time's up", opts))
+  } catch { /* fall through */ }
+  try { new Notification("Time's up", opts) } catch { /* ignore */ }
+}
+
+export function testAlert() {
+  unlockAudio(); beep()
+  void notifyDone('Test alert')
 }
