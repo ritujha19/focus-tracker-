@@ -6,6 +6,21 @@ export const dayIndexOf = (d: Date): DayIndex => ((d.getDay() + 6) % 7) as DayIn
 export const formatLongDate = (d: Date) =>
   d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
+export const formatLong = (d: Date) =>
+  d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+export const greetingFor = (d: Date) =>
+  d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening'
+
+export function relativeDay(date: string, today: string): string {
+  const delta = Math.round((parseISO(date).getTime() - parseISO(today).getTime()) / 86_400_000)
+  if (delta === 0) return 'Today'
+  if (delta === 1) return 'Tomorrow'
+  if (delta === -1) return 'Yesterday'
+  if (delta > 1 && delta < 7) return parseISO(date).toLocaleDateString(undefined, { weekday: 'long' })
+  return parseISO(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 export function formatMinutes(min: number | null): string {
   if (min === null) return 'Untimed'
   const h = Math.floor(min / 60)

@@ -2,8 +2,71 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+:root {
+  color-scheme: light;
+  --color-bg: #f4f6fb;
+  --color-surface: #ffffff;
+  --color-control: #ffffff;
+  --color-line: #e0e6f0;
+  --color-ink: #172033;
+  --color-muted: #64748b;
+  --color-accent: #5b55e7;
+  --color-accent-ink: #ffffff;
+  --shadow-card: 0 8px 28px rgb(25 42 74 / 5%);
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg: #0a1020;
+  --color-surface: #121c30;
+  --color-control: #17243b;
+  --color-line: #2a3952;
+  --color-ink: #e5eaf5;
+  --color-muted: #9aa9bf;
+  --color-accent: #aeb9ff;
+  --color-accent-ink: #11152b;
+  --shadow-card: 0 12px 32px rgb(0 0 0 / 16%);
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 38rem),
+    radial-gradient(ellipse at 100% 30%, color-mix(in srgb, var(--color-accent) 5%, transparent), transparent 34rem);
+  color: var(--color-ink);
+  font-family: Manrope, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { color: var(--color-ink); }
+input:not([type='checkbox']):not([type='radio']), select, textarea { background-color: var(--color-control); }
+input::placeholder, textarea::placeholder { color: var(--color-muted); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.bg-surface.border-line {
+  box-shadow: var(--shadow-card);
+}
+
+select, input:not([type='checkbox']):not([type='radio']), textarea {
+  border-color: var(--color-line);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+select:focus, input:not([type='checkbox']):not([type='radio']):focus, textarea:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  outline: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
