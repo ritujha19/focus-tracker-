@@ -116,6 +116,17 @@ export interface Settings {
   soundOn: boolean
 }
 
+export interface Snapshot {
+  tasks: Task[]
+  categories: Category[]
+  events: TaskEvent[]
+  sessions: FocusSession[]
+  rules: RecurringRule[]
+  commitments: Commitment[]
+  projects: Project[]
+  settings: Partial<Settings>
+}
+
 export type CategoryId =
   | 'japanese' | 'javascript' | 'hackathon' | 'tech'
   | 'japanCourse' | 'academic' | 'proposal' | 'personal'

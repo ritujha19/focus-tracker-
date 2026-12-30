@@ -33,3 +33,18 @@ export const getAll = <T>(s: StoreName) => tx(s, 'readonly', (st) => st.getAll()
 export const put = (s: StoreName, v: unknown) => tx(s, 'readwrite', (st) => { st.put(v) })
 export const putMany = (s: StoreName, vs: unknown[]) => tx(s, 'readwrite', (st) => { vs.forEach((v) => st.put(v)) })
 export const remove = (s: StoreName, id: string) => tx(s, 'readwrite', (st) => { st.delete(id) })
+
+export async function replaceAll(data: Record<StoreName, unknown[]>) {
+  const db = await open()
+  return new Promise<void>((resolve, reject) => {
+    const t = db.transaction(STORES, 'readwrite')
+    for (const name of STORES) {
+      const store = t.objectStore(name)
+      store.clear()
+      for (const value of data[name]) store.put(value)
+    }
+    t.oncomplete = () => resolve()
+    t.onerror = () => reject(t.error)
+    t.onabort = () => reject(t.error)
+  })
+}

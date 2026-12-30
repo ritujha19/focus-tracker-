@@ -3,6 +3,7 @@ import type { ThemeChoice } from '../types'
 import { Card, field } from '../components/ui'
 import CategoryManager from '../components/CategoryManager'
 import TimerSettings from '../components/TimerSettings'
+import AccountCard from '../components/AccountCard'
 
 const THEMES: ThemeChoice[] = ['light', 'dark', 'system']
 
@@ -15,6 +16,9 @@ export default function Settings() {
         <label className="block text-sm">Display name
           <input value={settings.name} onChange={(e) => updateSettings({ name: e.target.value })} placeholder="Optional" className={`${field} mt-1 max-w-sm`} />
         </label>
+      </Card>
+      <Card title="Account">
+        <AccountCard />
       </Card>
       <Card title="Appearance">
         <div role="radiogroup" aria-label="Theme" className="flex max-w-sm gap-2">

@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Category, Commitment, FocusSession, Project, RecurringRule, RestartDecision, NewTask, Settings, Task, TaskEvent, TaskEventType, TaskPatch } from './types'
+import type { Category, Commitment, FocusSession, Project, RecurringRule, RestartDecision, NewTask, Settings, Snapshot, Task, TaskEvent, TaskEventType, TaskPatch } from './types'
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from './data/defaults'
-import { getAll, put, putMany, remove } from './lib/db'
+import { getAll, put, putMany, remove, replaceAll as replaceAllRecords } from './lib/db'
 import { compareInDay, generateTasks } from './lib/planner'
 import { dayIndexOf, parseISO, toISO } from './lib/date'
+import { mergeSnapshots, normalizeSnapshot } from './lib/snapshot'
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
 const normalize = (t: Task): Task => ({ ...t, subtasks: t.subtasks ?? [] }) // Stage 1 tasks had no subtasks
@@ -26,6 +27,7 @@ interface Store {
   events: TaskEvent[]
   sessions: FocusSession[]
   settings: Settings
+  rawSettings: Partial<Settings>
   error: string | null
   addTask: (input: NewTask) => void
   updateTask: (id: string, patch: TaskPatch) => void
@@ -53,6 +55,9 @@ interface Store {
   addCommitment: (c: Omit<Commitment, 'id'>) => void
   updateCommitment: (id: string, patch: Partial<Omit<Commitment, 'id'>>) => void
   deleteCommitment: (id: string) => void
+  exportData: () => Snapshot
+  replaceAll: (data: Partial<Snapshot>) => Promise<Snapshot>
+  mergeIn: (data: Partial<Snapshot>) => Promise<Snapshot>
 }
 const Ctx = createContext<Store | null>(null)
 
@@ -131,9 +136,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const commit = (t: Task) => { setTasks((all) => all.map((x) => (x.id === t.id ? t : x))); save(put('tasks', t)) }
     const purge = (id: string) => { setTasks((all) => all.filter((x) => x.id !== id)); save(remove('tasks', id)) }
+    const replaceData = async (data: Partial<Snapshot>): Promise<Snapshot> => {
+      const normalized = normalizeSnapshot(data, DEFAULT_CATEGORIES)
+      try {
+        await replaceAllRecords({
+          tasks: normalized.tasks,
+          categories: normalized.categories,
+          events: normalized.events,
+          sessions: normalized.sessions,
+          rules: normalized.rules,
+          commitments: normalized.commitments,
+          projects: normalized.projects,
+        })
+      } catch (e) {
+        setError(SAVE_ERROR)
+        throw e
+      }
+      setTasks(normalized.tasks)
+      setCategories(normalized.categories)
+      setEvents(normalized.events)
+      setSessions(normalized.sessions)
+      setRules(normalized.rules)
+      setCommitments(normalized.commitments)
+      setProjects(normalized.projects)
+      setSaved(normalized.settings)
+      return normalized
+    }
 
     return {
-      tasks, categories, events, sessions, rules, commitments, projects, settings, error,
+      tasks, categories, events, sessions, rules, commitments, projects, settings, rawSettings: saved, error,
+      exportData: () => ({ tasks, categories, events, sessions, rules, commitments, projects, settings: saved }),
+      replaceAll: replaceData,
+      mergeIn: (data): Promise<Snapshot> => {
+        const merged = mergeSnapshots({ tasks, categories, events, sessions, rules, commitments, projects, settings: saved }, data)
+        return replaceData(merged)
+      },
       addTask: (input) => {
         const t: Task = { ...input, subtasks: input.subtasks ?? [], id: uid(), status: 'open', createdAt: new Date().toISOString() }
         setTasks((all) => [...all, t]); save(put('tasks', t)); record(t.id, 'created')

@@ -7,11 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "server": "node server/index.js"
+    "server": "node server/index.js",
+    "server:mem": "node server/dev-memory.js",
+    "test:server": "node --test server/api.test.js"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
     "express": "^4.21.1",
     "lucide-react": "^0.460.0",
+    "mongoose": "^9.14.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
@@ -22,6 +26,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
+    "mongodb-memory-server": "^12.1.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",
